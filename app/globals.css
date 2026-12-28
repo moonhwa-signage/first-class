@@ -1,0 +1,75 @@
+*{box-sizing:border-box}
+body{margin:0;color:#18384a;font:16px/1.55 "Pretendard","Apple SD Gothic Neo","Malgun Gothic",sans-serif;letter-spacing:-.035em}
+.app{min-height:100svh;display:flex;flex-direction:column;background:url(/campus.svg) center bottom/100% auto no-repeat,linear-gradient(#e2f6ff,#f1fbff 55%,#fffdf1);overflow-wrap:anywhere}
+header,button,a,.brand,.brand span,.field,.note,nav,aside>div,.check{display:flex;align-items:center}
+header{justify-content:space-between;padding:25px 5%;gap:20px}
+.brand{font-size:21px;gap:10px;font-weight:800;letter-spacing:-.06em}
+.brand span{width:39px;height:39px;justify-content:center;color:white;background:#087f76;border-radius:13px;flex-shrink:0}
+button,a{font:inherit;letter-spacing:inherit;cursor:pointer;justify-content:center;gap:8px;font-weight:600;border:0;background:none;color:inherit;text-decoration:none}
+.quiet{border:1px solid #c9dfe6;border-radius:30px;padding:8px 16px;font-size:14px;background:#ffffffa6;color:#456271;flex-shrink:0}
+.quiet:hover,.again:hover{color:#007d73;background:white}
+.center{width:min(100% - 36px,490px);margin:auto;padding:15px 0 96px}
+.heading,.result{text-align:center}
+.heading b{display:inline-block;color:#077b72;font-size:15px;padding:5px 17px;border-radius:40px;background:#cdf2e9}
+h1{font-size:clamp(29px,4vw,42px);line-height:1.3;letter-spacing:-.065em;margin:13px 0 8px;font-weight:800}
+p{margin:0;color:#50697a;white-space:pre-line}
+.heading{margin-bottom:28px}
+form,section,aside{padding:32px 38px;background:white;border-radius:26px;box-shadow:0 14px 44px #30597218,0 3px 9px #3459730a;border:1px solid #e4edf1}
+label{display:block;font-size:15px;font-weight:700;margin-bottom:20px}
+small{color:#697e8c;font-size:13px;margin-left:10px;font-weight:400}
+.field,textarea,fieldset input{border:1px solid #d3dfe6;border-radius:12px;padding:0 15px;margin-top:7px;gap:12px;background:#fcfdfe;height:53px}
+.field svg{width:20px;color:#79909f;flex-shrink:0}
+input,textarea{min-width:0;width:100%;font-weight:400;font-family:inherit;font-size:16px;letter-spacing:-.025em;color:#18384a;background:transparent;border:none}
+.field input{height:100%;outline:0}
+::placeholder{color:#8798a7}
+.field:focus-within,textarea:focus,fieldset input:focus{outline:3px solid #d6f5ee;border-color:#13968c}
+.primary{background:#078577;color:white;width:100%;padding:15px 12px;min-height:55px;border-radius:13px;font-size:18px;gap:12px;margin-top:27px;box-shadow:0 5px 10px #0586791c}
+.primary:hover{background:#006d64}
+button:disabled{opacity:.75;cursor:default}
+.note{align-items:flex-start;justify-content:center;font-size:14px;gap:7px;white-space:pre-line;color:#607889;margin-top:18px}
+.note svg{flex:none;margin-top:3px}
+.result>svg,.result strong,[role=status]{color:#078577}
+.result strong{display:block;font-size:42px;margin:8px 0 22px}
+.again{margin:20px auto 0;font-size:15px}
+[role=alert]{color:#ac3724;font-size:15px;margin-top:8px}
+.admin{background:#f3f8fb}
+.manage{width:min(94%,780px);margin:0 auto 40px}
+.manage h1{font-size:30px}
+nav{margin:22px 0 15px;gap:6px}
+nav button{padding:10px 16px;border-radius:12px}
+.active{background:#d1f1e9;color:#006b60}
+h2{font-size:20px;margin:18px 0 12px}
+section>h2:first-child{margin-top:0}
+.manage p{margin:10px 0 18px}
+textarea{display:block;height:auto;resize:vertical;padding:12px;line-height:1.5}
+fieldset{display:grid;align-items:center;gap:10px;grid-template-columns:1fr 2fr 1.5fr auto;border:none;padding:0;margin:20px 0;min-width:0}
+fieldset label{min-width:0;margin:0}
+.check{gap:8px;margin:0}
+.check input{width:19px;height:19px;accent-color:#078577}
+aside{position:sticky;bottom:10px;margin-top:16px;padding:15px 24px}
+aside>div{justify-content:space-between}
+aside .primary{margin:0;width:auto;font-size:16px;padding:10px 22px;min-height:44px}
+@media(max-width:760px){
+header{padding:18px 5%}.brand{font-size:18px}.brand span{width:34px;height:34px}.quiet{padding:7px 12px}
+.center{padding:12px 0 120px}.heading{margin-bottom:20px}.heading p{font-size:15px;word-break:keep-all}
+form,section{padding:24px 21px;border-radius:21px}label{margin-bottom:16px}.note{font-size:13px}.primary{margin-top:21px}
+fieldset{grid-template-columns:1fr;padding:12px;background:#f3f8fb;border-radius:12px}
+nav button{flex:1;font-size:14px;padding:10px 2px}aside{padding:12px}
+}
+.options,.actions,.pager{display:flex;align-items:center;gap:12px}
+.options,.actions{flex-wrap:wrap;margin:12px 0 18px}
+.actions button{flex:1;min-width:125px;font-size:16px;margin:0}
+.actions button:nth-child(2){background:#24445c}
+.print>.check{margin:12px 0}
+.print select{display:block;width:100%;padding:12px;border-radius:10px;color:inherit;background:white;border:1px solid #c8d8dd;margin-top:6px;font:inherit}
+.pager{justify-content:space-between;padding:14px 0}
+.pager button{color:#08796e}
+.pager button:disabled{opacity:.35}
+.paper{border:1px solid #d8e5ea;border-radius:12px;padding:22px 12px;text-align:center;overflow:auto}
+.paper table{border-collapse:collapse;width:100%;font-size:14px;white-space:nowrap}
+.paper th,.paper td{padding:8px;border:1px solid #d8e5ea}
+.paper th{background:#116e67;color:white}
+.paper tr:nth-child(even){background:#f2f8f8}
+.upload{background:#ecf8f6;padding:16px;border-radius:14px;margin-bottom:24px}
+.upload p{font-size:14px;margin-bottom:0}
+@media(max-width:480px){nav{gap:2px}nav button{font-size:14px;letter-spacing:-.07em}.manage section{padding:20px 14px}}
