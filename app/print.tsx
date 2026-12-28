@@ -18,10 +18,10 @@ export function pages(rows:string[][],room:string,split:boolean,columns:number[]
  for(const title of [...grouped.keys()].sort((a,b)=>a.localeCompare(b,'ko',{numeric:true}))){
   const lines=grouped.get(title)!.map((row,i)=>{
    const line=[String(i+1),...row]
-   const [,birth,phone]=JSON.parse(normalize(row[0],row[1],row[2]))
+   const [,birth,phone]=JSON.parse(normalize(row[0],row[1],row[2],true))
    line[2]=birth.slice(0,4)+'-'+birth.slice(4,6)+'-'+birth.slice(6)
    if(phone.length===11)line[3]=phone.slice(0,3)+'-'+phone.slice(3,7)+'-'+phone.slice(7)
-   if(mask)line[3]='***-****-'+row[2].replace(/\D/g,'').slice(-4)
+   if(mask&&phone)line[3]='***-****-'+row[2].replace(/\D/g,'').slice(-4)
    return columns.map(k=>line[k])
   })
   for(let i=0;i<lines.length;i+=30)result.push({title,rows:lines.slice(i,i+30)})

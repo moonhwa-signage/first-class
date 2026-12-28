@@ -28,17 +28,17 @@ export async function template(){
  guide.addRow(['첫 번째 시트에 실제 명단을 입력하세요. 이 예시 시트는 등록되지 않습니다.'])
  return new Uint8Array(await wb.xlsx.writeBuffer())
 }
-export function check(rows:string[][]){
+export function check(rows:string[][],required=false){
  const ids=new Map<string,number>()
  if(rows.length>1500)throw Error('1,500명까지 등록할 수 있습니다.')
  rows.forEach(([n,b,p,r],i)=>{
-  const id=normalize(n||'',b||'',p||'')
+  const id=normalize(n||'',b||'',p||'',!required)
   if(!id||!r||r.length>50||n.length>60||b.length>24||p.length>24||rows[i].length!==4)throw Error((i+1)+'번째 학생의 성명, 생년월일, 연락처, 반을 확인해 주세요.')
   if(ids.has(id))throw Error(ids.get(id)+'번째와 '+(i+1)+'번째 학생의 조회 정보가 같습니다.')
   ids.set(id,i+1)
  })
 }
-export async function parseExcel(file:File){
+export async function parseExcel(file:File,required=true){
  if(!/\.xlsx$/i.test(file.name)||file.size>10*1024*1024)throw Error('10MB 이하의 엑셀 통합 문서(.xlsx)를 선택하세요.')
  const wb=await book()
  try{await wb.xlsx.load(await file.arrayBuffer())}catch{throw Error('파일을 읽지 못했습니다. 암호가 없는 .xlsx 파일인지 확인하세요.')}
@@ -52,13 +52,14 @@ export async function parseExcel(file:File){
    row.eachCell((cell,j)=>{if(!pos&&options.includes(cell.text.replace(/[\s()*_·]/g,'')))pos=j})
    return pos
   })
-  if(cols.every(Boolean)){start=i;break}
+  if(cols.every((v,i)=>v||(!required&&i===2))){start=i;break}
  }
  if(!start)throw Error('첫 시트에 성명, 생년월일, 학부모 연락처, 반 열 제목이 필요합니다.')
  const rows:string[][]=[]
  sheet.eachRow((row,i)=>{
   if(i<=start)return
   const values=cols.map((col,j)=>{
+   if(!col)return ''
    const cell=row.getCell(col)
    const v=cell.formula?cell.result:cell.value
    if(v instanceof Date)return v.toISOString().slice(0,10)
@@ -74,6 +75,6 @@ export async function parseExcel(file:File){
   if(values.some(Boolean))rows.push(values)
  })
  if(!rows.length)throw Error('첫 시트에 학생을 입력하세요.')
- check(rows)
+ check(rows,required)
  return rows.map(row=>row.join('\t')).join('\n')
 }

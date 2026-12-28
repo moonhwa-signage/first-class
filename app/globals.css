@@ -73,3 +73,12 @@ nav button{flex:1;font-size:14px;padding:10px 2px}aside{padding:12px}
 .upload{background:#ecf8f6;padding:16px;border-radius:14px;margin-bottom:24px}
 .upload p{font-size:14px;margin-bottom:0}
 @media(max-width:480px){nav{gap:2px}nav button{font-size:14px;letter-spacing:-.07em}.manage section{padding:20px 14px}}
+.changes,.history{border:1px solid #d1e1e7;border-radius:14px;padding:18px;margin:18px 0}
+.chips,.history>div{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+.chips button,.history button{font-size:14px;border-radius:9px;background:#eef4f6;padding:8px 12px}
+.chips button[aria-pressed=true]{background:#08796e;color:white}
+.delta{max-height:360px;overflow:auto;margin-top:14px}
+.delta>div{display:flex;align-items:flex-start;gap:12px;font-size:14px;border-top:1px solid #dfebed;padding:11px 0}
+.delta b{min-width:65px;color:#08796e}.delta strong{color:#125e79}.delta del,[data-kind="제외"]{color:#aa3b32!important}
+.delta [data-kind="확인 필요"]{color:#995400}
+.history select{width:100%;font:inherit;padding:10px;border-radius:8px;border:1px solid #c1d5dc;color:inherit;background:white}
