@@ -19,33 +19,41 @@ async function seal(rows:string[][],uid:string,salt:string){
  for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192))
  return btoa(binary)
 }
-export async function GET(){const {copy,open}=await current();return send({copy,open,configured:!!await read('owner')})}
+export async function GET(){const {copy,open}=await current();return send({copy,open,configured:!!await read('config')})}
 export async function POST(req:Request){
  if(!req.headers.get('content-type')?.startsWith('application/json')||req.headers.get('sec-fetch-site')==='cross-site')return error('허용되지 않은 요청입니다.',403)
  const {action,key,fields,config,rows,clear}=await req.json() as {action:string,key:string,fields:{name:string,birth:string,phone:string},config:Config,rows:string[][],clear:boolean}
- const uid=req.headers.get('oai-authenticated-user-id') || (process.env.NODE_ENV==='development'?'local':'')
+ const uid=env.ROSTER_KEY||''
+ const password=env.ADMIN_PASSWORD||''
+ if(action!=='lookup'&&(uid.length<32||password.length<12||uid===password))return error('Cloudflare Secret에 ADMIN_PASSWORD(12자 이상)와 ROSTER_KEY(32자 이상)를 서로 다르게 설정해 주세요.',503)
  const now=Math.floor(Date.now()/300000)
- const address=await hash((uid||req.headers.get('cf-connecting-ip')||'anonymous')+now+String(action==='lookup'))
+ const address=await hash((req.headers.get('cf-connecting-ip')||'anonymous')+now+String(action==='lookup'))
  const q=(sql:string,...params:string[])=>db().prepare(sql).bind(...params)
  const limit=await db().prepare('INSERT INTO limits VALUES (?,1,?) ON CONFLICT(id) DO UPDATE SET n=n+1 RETURNING n').bind(address,now+1).first<number>('n')
  if(limit===1)await db().prepare('DELETE FROM limits WHERE expires<=?').bind(now).run()
- if((limit||0)>40)return error('요청이 많습니다. 5분 후 다시 시도해 주세요.',429)
+ if((limit||0)>(action==='admin'?10:60))return error('요청이 많습니다. 5분 후 다시 시도해 주세요.',429)
  const c=await current()
  if(action==='lookup'){
   if(!fields||[fields.name,fields.birth,fields.phone].some(v=>typeof v!=='string'||v.length>80))return error('입력을 확인해 주세요.')
+  if(uid.length<32)return error('서버 설정을 확인해 주세요.',503)
   if(!c.open)return error('현재 조회 기간이 아닙니다.')
   const id=normalize(fields.name,fields.birth,fields.phone)
   if(!id)return error('성명, 생년월일과 연락처 형식을 확인해 주세요.')
   const roster=JSON.parse(await read('roster')||'{}')
-  const name=roster[await hash((await read('salt'))+id)]
+  const name=roster[await hash(uid+(await read('salt'))+id)]
   if(!name)return error(c.copy.fail)
   return send({room:c.rooms.find(r=>r.name===name)||{name,url:'',label:''},copy:c.copy})
  }
- if(!uid)return error('관리자는 ChatGPT 로그인이 필요합니다.',401)
- if(!await read('owner')&&await hash(String(key).trim())==='9cc9f7b1400f5529677757f2fb473a6c81a64a4e8ab10f79c82cc5b7214b7fdb'){
-  await q("INSERT OR IGNORE INTO data VALUES ('owner',?)",uid).run()
+ if(action==='admin'){
+  if(typeof key!=='string'||!(crypto.subtle as SubtleCrypto & {timingSafeEqual(a:Uint8Array,b:Uint8Array):boolean}).timingSafeEqual(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key))),new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(password)))))return error('관리자 비밀번호를 확인해 주세요.',401)
+  const token=crypto.randomUUID()+crypto.randomUUID()
+  await q("INSERT OR REPLACE INTO data VALUES ('session',?)",JSON.stringify({digest:await hash(token+password),expires:Date.now()+3600000})).run()
+  return send({...c,token})
  }
- if(uid!==await read('owner'))return error('최초 등록 코드 또는 관리자 계정을 확인해 주세요.',403)
+ const token=req.headers.get('Authorization')?.replace(/^Bearer /,'')
+ const session=JSON.parse(await read('session')||'{}')
+ if(!token||session.expires<=Date.now()||session.digest!==await hash(token+password))return error('관리자 로그인이 만료되었습니다. 다시 로그인해 주세요.',401)
+ if(action==='logout'){await db().prepare("DELETE FROM data WHERE id='session' AND value=?").bind(JSON.stringify(session)).run();return send({})}
  if(action==='print'){
   const data=await read('print')
   if(!data)return send({list:[]})
@@ -53,7 +61,7 @@ export async function POST(req:Request){
   const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12)},await rosterKey(uid,(await read('salt'))!),bytes.slice(12))
   return send({list:JSON.parse(new TextDecoder().decode(plain))})
  }
- if(action==='admin')return send(c)
+
  if(action!=='save'||config.version!==c.version)return error('다른 변경사항이 있습니다. 관리자 화면을 다시 열어 주세요.')
  const copy={...defaults}
  for(const k of Object.keys(copy) as (keyof typeof defaults)[]){
@@ -71,7 +79,7 @@ export async function POST(req:Request){
   for(const [i,row] of rows.entries()){
    const [n,b,p,r]=row,id=normalize(n||'',b||'',p||'')
    if(!id||!r||n.length>60||b.length>24||p.length>24||r.length>50||row.length!==4)return error((i+1)+'번째 학생의 네 항목을 확인해 주세요.')
-   const h=await hash(salt+id)
+   const h=await hash(uid+salt+id)
    if(roster[h])return error((i+1)+'번째 학생의 조회 정보가 중복됩니다.')
    roster[h]=r;counts[r]=(counts[r]||0)+1
   }

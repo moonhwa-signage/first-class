@@ -6,10 +6,11 @@ import {BookOpen,Settings2,UserRound,CalendarDays,Phone,ArrowRight,Info,External
 import {defaults,initial,normalize,type Room,type Config} from './common'
 const labels={school:'학교명',year:'학년도',title:'조회 제목',intro:'조회 안내',button:'조회 버튼',note:'하단 안내',fail:'조회 실패 안내',result:'결과 제목',welcome:'환영 문구',message:'링크 안내',link:'기본 링크 버튼',back:'다시 조회 버튼'}
 const blank={name:'',birth:'',phone:''}
+let sessionToken=""
 async function api(body?:object){
- const res=await fetch('/api',body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'})
+ const res=await fetch('/api',body?{method:'POST',headers:{Authorization:'Bearer '+sessionToken,'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'})
  if(res.status===500)throw Error('서버 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.')
- const data=await res.json().catch(()=>{throw Error('연결을 확인하고 다시 시도해 주세요.')}) as Config & {error:string,configured:boolean,room:Room,list:string[][]}
+ const data=await res.json().catch(()=>{throw Error('연결을 확인하고 다시 시도해 주세요.')}) as Config & {error:string,configured:boolean,room:Room,list:string[][],token:string}
  if(!res.ok)throw Error(data.error)
  return data
 }
@@ -20,10 +21,11 @@ export default function Home(){
  const [showSample,show]=useState(false)
  const a=c.copy,admin=screen==='admin'
  async function run(fn:()=>Promise<void>){B(true);E('');S('');try{await fn()}catch(e){E(e instanceof Error?e.message:'다시 시도해 주세요.')}finally{B(false)}}
- function home(){L([]);go('home');F(blank);R(null);K('');W('');D(false);A(false);set(initial);run(async()=>{const v=await api();set({...initial,copy:v.copy,open:v.open});G(v.configured);A(true)})}
+ function home(){if(sessionToken){void api({action:'logout'}).catch(()=>{});sessionToken=''}L([]);go('home');F(blank);R(null);K('');W('');D(false);A(false);set(initial);run(async()=>{const v=await api();set({...initial,copy:v.copy,open:v.open});G(v.configured);A(true)})}
  useEffect(()=>{home()},[])
+ useEffect(()=>{if(!admin)return;const t=setTimeout(home,3600000);return()=>clearTimeout(t)},[admin])
  useEffect(()=>{if(!room)return;const t=setTimeout(home,180000);return()=>clearTimeout(t)},[room])
- function login(){run(async()=>{set(await api({action:'admin',key}));G(true);K('');go('admin');T(0)})}
+ function login(){run(async()=>{const {token,...config}=await api({action:'admin',key});sessionToken=token;set(config);G(true);K('');go('admin');T(0)})}
  const rows=raw.trim().split(/\r?\n/).filter(s=>s.trim()).map(s=>s.split(/\t|,/).map(v=>v.trim())).filter((r,i)=>i!==0||!['성명','이름','학생 성명'].includes(r[0])||!r[1]?.includes('생년'))
  const names=Array.from(new Set(rows.map(r=>r[3]).filter(Boolean)))
  function update(p:Partial<Config>){set({...c,...p});S('');E('')}
@@ -39,7 +41,7 @@ export default function Home(){
  const alert=err?<p role="alert">{err}</p>:null
  return <div className={admin?'app admin':'app'}>
  <header><div className="brand"><span><BookOpen size={23}/></span>{a.school}</div>
- <button className="quiet" disabled={busy} onClick={()=>{if(screen!=='home'){if(!admin||confirm('조회 화면으로 돌아갈까요? 저장하지 않은 변경은 사라집니다.'))home()}else{F(blank);E('');R(null);if(registered)login();else go('login')}}}>{screen==='home'?<><Settings2 size={17}/>관리자</>:<><ArrowLeft size={17}/>조회 화면</>}</button></header>
+ <button className="quiet" disabled={busy} onClick={()=>{if(screen!=='home'){if(!admin||confirm('조회 화면으로 돌아갈까요? 저장하지 않은 변경은 사라집니다.'))home()}else{F(blank);E('');R(null);go('login')}}}>{screen==='home'?<><Settings2 size={17}/>관리자</>:<><ArrowLeft size={17}/>{admin?'로그아웃':'조회 화면'}</>}</button></header>
  {admin?<main className="manage"><h1>반 배정 관리</h1>
  <nav>{['화면 문구','학생 명단','반별 링크','명단 출력'].map((v,i)=><button key={v} disabled={busy} className={tab===i?'active':''} onClick={()=>{T(i);if(i===3&&!rows.length)run(async()=>{L((await api({action:'print'})).list)});if(i===2&&names.some(n=>!c.rooms.some(r=>r.name===n)))update({rooms:[...c.rooms,...names.filter(n=>!c.rooms.some(r=>r.name===n)).map(name=>({name,url:'',label:''}))]})}}>{v}</button>)}</nav>
  <section>
@@ -65,9 +67,9 @@ export default function Home(){
  {c.rooms.map((r,i)=><fieldset key={i}>{(['name','url','label'] as const).map((k,j)=><label key={k}>{['반 이름','링크 주소','버튼 문구 (선택)'][j]}<input disabled={k==='name'&&Object.hasOwn(c.counts,r.name)} value={r[k]} placeholder={['1반','https://',a.link][j]} onChange={e=>update({rooms:c.rooms.map((v,l)=>i===l?{...r,[k]:e.target.value}:v)})}/></label>)}{!Object.hasOwn(c.counts,r.name)&&<button aria-label="반 삭제" onClick={()=>update({rooms:c.rooms.filter((_,l)=>l!==i)})}><Trash2 size={18}/></button>}</fieldset>)}
  <button className="quiet" onClick={()=>update({rooms:[...c.rooms,...(names.filter(n=>!c.rooms.some(r=>r.name===n)).length?names.filter(n=>!c.rooms.some(r=>r.name===n)).map(name=>({name,url:'',label:''})):[{name:'',url:'',label:''}])]})}><Plus size={16}/>반 추가</button></>}
  </section><aside>{alert}{saved&&<p role="status">{saved}</p>}<div><label className="check"><input type="checkbox" checked={c.open} onChange={e=>update({open:e.target.checked})}/>학부모 조회 허용</label><button className="primary" disabled={busy} onClick={save}>전체 저장</button></div></aside></main>
- :<main className="center"><div className="heading"><b>{a.year}</b><h1>{room?a.result:screen==='login'?'관리자 등록':a.title}</h1><p>{room?format(a.welcome):screen==='login'?'처음 한 번만 현재 계정을 관리자로 등록해 주세요.':a.intro}</p></div>
+ :<main className="center"><div className="heading"><b>{a.year}</b><h1>{room?a.result:screen==='login'?'관리자 로그인':a.title}</h1><p>{room?format(a.welcome):screen==='login'?'학교 관리자 비밀번호를 입력해 주세요.':a.intro}</p></div>
  {room?<section className="result">{demo&&<p>미리보기</p>}<CheckCircle2 size={38}/><p>{fields.name.trim()} 학생의 배정 학급</p><strong>{room.name}</strong>{demo&&<><p>{a.message}</p><button className="primary" onClick={()=>show(!showSample)}>{a.link}<ExternalLink size={18}/></button>{showSample&&<p className="note">실제 조회 시 관리자가 이 반에 설정한 링크가 새 창에서 열립니다.</p>}</>}{room.url&&<><p>{format(a.message)}</p><a className="primary" href={room.url} target="_blank" rel="noopener noreferrer">{format(room.label||a.link)}<ExternalLink size={19}/></a></>}<button className="again" onClick={home}><ArrowLeft size={16}/>{a.back}</button></section>
- :screen==='login'?<form onSubmit={e=>{e.preventDefault();login()}}><label>최초 등록 코드<div className="field"><LockKeyhole/><input type="password" required value={key} onChange={e=>K(e.target.value)}/></div></label>{alert}<button disabled={busy} className="primary">관리자 등록</button></form>:
+ :screen==='login'?<form onSubmit={e=>{e.preventDefault();login()}}><label>관리자 비밀번호<div className="field"><LockKeyhole/><input type="password" required value={key} onChange={e=>K(e.target.value)}/></div></label>{alert}<button disabled={busy} className="primary">관리자 로그인</button></form>:
  <form autoComplete="off" onSubmit={e=>{e.preventDefault();run(async()=>{
  if(!normalize(fields.name,fields.birth,fields.phone))throw Error('생년월일과 연락처 형식을 확인해 주세요.')
  const v=await api({action:'lookup',fields});set({...c,copy:v.copy});F({...blank,name:fields.name});R(v.room)
