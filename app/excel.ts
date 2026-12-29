@@ -16,19 +16,33 @@ async function book(){
  const mod=await import('exceljs')
  return new (mod.default||mod).Workbook()
 }
+export function pastedRows(raw:string){
+ const lines=raw.split(/\r?\n/).filter(s=>s.trim()).map(s=>s.split(s.includes('\t')?'\t':',').map(v=>v.trim()))
+ const first=lines[0]||[]
+ const numbered=['순','순번'].includes(first[0])||first.length===9||
+  (first.length===8&&/^\d+$/.test(first[0])&&!/^\d+$/.test(first[1]))
+ return lines.map(r=>numbered?r.slice(1):r)
+  .filter((r,i)=>r.some(Boolean)&&!(i===0&&['성명','이름','학생 성명'].includes(r[0])&&r[1]?.includes('생년')))
+  .map(fromSheet)
+}
 export async function template(){
+ const titles=['순',...headers]
  const wb=await book(),s=wb.addWorksheet('신입생 명단',{views:[{state:'frozen',ySplit:1}]})
- s.columns=headers.map((header,i)=>({header,width:[22,24,26,26,26,12,12,12][i],style:{numFmt:i<5?'@':'0',alignment:{horizontal:'center',vertical:'middle'}}}))
+ s.columns=titles.map((header,i)=>({header,width:[9,22,24,26,26,26,12,12,12][i],style:{numFmt:i>=1&&i<=5?'@':'0',alignment:{horizontal:'center',vertical:'middle'}}}))
  s.getRow(1).height=32
  s.getRow(1).eachCell((cell,i)=>{
   cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF08796E'}}
   cell.font={bold:true,color:{argb:'FFFFFFFF'},size:12}
-  cell.note=['학생 성명을 입력하세요.','200305 또는 2020-03-05','010-0000-0000','선택 입력','선택 입력','숫자만 입력 (예시 1)','숫자만 입력 (예시 2)','선택 입력 · 비우면 학년과 반만 표시됩니다.'][i-1]
+  cell.note=['입력용 순번입니다. 학생 번호는 I열에 입력하세요.','학생 성명을 입력하세요.','200305 또는 2020-03-05','010-0000-0000','선택 입력','선택 입력','숫자만 입력 (예시 1)','숫자만 입력 (예시 2)','선택 입력 · 비우면 학년과 반만 표시됩니다.'][i-1]
  })
- for(let i=2;i<=301;i++){const row=s.getRow(i);row.height=22;for(let j=1;j<=8;j++)row.getCell(j).numFmt=j<=5?'@':'0'}
- for(const col of ['F','G','H'])for(let k=2;k<=301;k++)s.getCell(col+k).dataValidation={type:'whole',operator:'greaterThan',formulae:[0],allowBlank:col==='H',showErrorMessage:true,errorTitle:'입력 확인',error:'1 이상의 정수만 입력하세요.'}
+ for(let i=2;i<=501;i++){
+  const row=s.getRow(i);row.height=22
+  row.getCell(1).value=i-1
+  row.getCell(1).font={color:{argb:'FF587281'}}
+ }
+ for(const col of ['G','H','I'])for(let k=2;k<=501;k++)s.getCell(col+k).dataValidation={type:'whole',operator:'greaterThan',formulae:[0],allowBlank:col==='I',showErrorMessage:true,errorTitle:'입력 확인',error:'1 이상의 정수만 입력하세요.'}
  const guide=wb.addWorksheet('작성 예시',{views:[{state:'frozen',ySplit:1}],properties:{tabColor:{argb:'FF08796E'}},pageSetup:{paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:2}})
- guide.columns=headers.map((header,i)=>({header,width:[18,21,24,24,24,11,11,11][i],style:{numFmt:i<5?'@':'0',alignment:{horizontal:'center',vertical:'middle'}}}))
+ guide.columns=titles.map((header,i)=>({header,width:[9,18,21,24,24,24,11,11,11][i],style:{numFmt:i>=1&&i<=5?'@':'0',alignment:{horizontal:'center',vertical:'middle'}}}))
  guide.getRow(1).height=32
  guide.getRow(1).eachCell((cell,k)=>{cell.style={...s.getRow(1).getCell(k).style}})
  guide.getCell('A1').note='가상 학생 50명입니다. 등록할 명단은 첫 번째 시트에 입력하세요.'
@@ -37,15 +51,15 @@ export async function template(){
   const birth=new Date(Date.UTC(2020,0,1+(i*71+64)%366)).toISOString().slice(0,10)
   const phone=(k:number)=>'010-0000-'+String(k*100+i+1).padStart(4,'0')
   const group=Math.floor(i/10)+1
-  const row=guide.addRow([name,birth,phone(0),i%3===0?'':phone(1),i%3===2?phone(2):'',1,group,i%10===9?null:i%10+1])
+  const row=guide.addRow([i+1,name,birth,phone(0),i%3===0?'':phone(1),i%3===2?phone(2):'',1,group,i%10===9?null:i%10+1])
   row.height=23
   row.eachCell((cell,k)=>{
-   cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:k>=6?'FFD9F2EB':group%2?'FFF0F8FA':'FFFFFFFF'}}
-   cell.font={size:11,bold:k>=6,color:{argb:k>=6?'FF08665E':'FF19394A'}}
+   cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:k>=7?'FFD9F2EB':group%2?'FFF0F8FA':'FFFFFFFF'}}
+   cell.font={size:11,bold:k>=7,color:{argb:k>=7?'FF08665E':'FF19394A'}}
    if(i%10===0)cell.border={top:{style:'thin',color:{argb:'FF86B7B5'}}}
   })
  })
- guide.autoFilter='A1:H51'
+ guide.autoFilter='A1:I51'
  guide.pageSetup.printTitlesRow='1:1'
  guide.headerFooter.oddHeader='&C첫교실  |  가상 학생 50명 작성 예시'
  return new Uint8Array(await wb.xlsx.writeBuffer())

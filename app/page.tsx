@@ -6,10 +6,10 @@ import Roster from './roster'
 import Changes from './changes'
 import {compare} from './diff'
 import Print from './print'
-import {parseExcel,template,download,check} from './excel'
+import {pastedRows,parseExcel,template,download,check} from './excel'
 import {useState,useEffect,useRef} from 'react'
 import {BookOpen,Settings2,UserRound,CalendarDays,Phone,ArrowRight,Info,ExternalLink,ArrowLeft,CheckCircle2,Trash2,Plus,LockKeyhole} from 'lucide-react'
-import {placement,phase,validPeriod,fromSheet,toSheet,lookupId,defaults,initial,normalize,type Room,type Config} from './common'
+import {placement,phase,validPeriod,toSheet,lookupId,defaults,initial,normalize,type Room,type Config} from './common'
 const labels={notice:'학교 공지사항',admission:'입학식 안내',school:'학교명',year:'학년도',title:'조회 제목',intro:'조회 안내',button:'조회 버튼',note:'하단 안내',fail:'조회 실패 안내',result:'결과 제목',welcome:'환영 문구',message:'링크 안내',link:'기본 링크 버튼',back:'다시 조회 버튼'}
 const blank={name:'',birth:'',phone:''}
 type Snapshot={id:string,total:number,time:number}
@@ -120,7 +120,7 @@ export default function Home(){
   Setup(false)
   sessionToken=token;enter(config,4,3600000);await statsForTab(4)
  })}
- const rows=raw.trim().split(/\r?\n/).filter(s=>s.trim()).map(s=>s.split(s.includes('\t')?'\t':',').map(v=>v.trim())).map(fromSheet).filter((r,i)=>i!==0||!['성명','이름','학생 성명'].includes(r[0])||!r[1]?.includes('생년'))
+ const rows=pastedRows(raw)
  const names=Array.from(new Set(rows.map(r=>r[3]).filter(Boolean)))
  function update(p:Partial<Config>){set({...c,...p});S('');E('')}
  function resetRoster(){
@@ -208,10 +208,10 @@ export default function Home(){
  <button className="primary" disabled={busy||clear} onClick={()=>file.current?.click()}>엑셀 불러오기</button>
  <button className="primary" disabled={busy} onClick={()=>run(async()=>download(await template(),'신입생_명단_양식.xlsx'))}>양식 다운로드</button>
  </div>
- <p>두 번째 시트에 가상 학생 50명의 작성 예시가 있습니다. 첫 번째 시트에서 열 제목을 찾아 최대 1,500명까지 읽습니다. 입력 내용을 확인한 뒤 전체 저장을 눌러 주세요.</p>
+ <p>첫 시트 A열에 순번 1~500이 입력되어 있습니다. 두 번째 시트에 가상 학생 50명의 작성 예시가 있습니다. 첫 번째 시트에서 열 제목을 찾아 최대 1,500명까지 읽습니다. 입력 내용을 확인한 뒤 전체 저장을 눌러 주세요.</p>
  </div>
- <details><summary>엑셀 명단 붙여넣기 · 열면 작성 중인 연락처가 표시됩니다</summary><label>명단 입력<textarea rows={7} disabled={clear} placeholder={'성명\t생년월일\t연락처 1\t연락처 2\t연락처 3\t학년\t반\t번호\n김하늘\t2020.03.05\t010-0000-0000\t\t\t1\t2\t3'} value={raw} onChange={e=>{W(e.target.value);S('');E('')}}/></label></details>
- <p>{c.usePhone===false?'성명, 생년월일, 반 세 열도 가능합니다. 연락처를 포함한다면 반 앞에 넣으세요.':'성명, 생년월일, 연락처 1~3, 학년, 반, 번호 순으로 복사하세요. 연락처는 한 개만 입력해도 됩니다. 기존 4열 양식도 사용할 수 있습니다.'} F열 학년과 G열 반은 숫자만 입력하세요. H열 번호를 비우면 학년과 반만 표시됩니다. 숫자의 첫 0이 사라지지 않도록 엑셀에서 텍스트 형식을 사용하세요.</p>
+ <details><summary>엑셀 명단 붙여넣기 · 열면 작성 중인 연락처가 표시됩니다</summary><label>명단 입력<textarea rows={7} disabled={clear} placeholder={'순\t성명\t생년월일\t연락처 1\t연락처 2\t연락처 3\t학년\t반\t번호\n1\t김하늘\t2020.03.05\t010-0000-0000\t\t\t1\t2\t3'} value={raw} onChange={e=>{W(e.target.value);S('');E('')}}/></label></details>
+ <p>{c.usePhone===false?'성명, 생년월일, 반 세 열도 가능합니다. 연락처를 포함한다면 반 앞에 넣으세요.':'순, 성명, 생년월일, 연락처 1~3, 학년, 반, 번호 순으로 복사하세요. 연락처는 한 개만 입력해도 됩니다. 기존 4열 양식도 사용할 수 있습니다.'} A열 순은 입력용으로만 사용하며 순만 있는 행은 건너뜁니다. G열 학년과 H열 반은 숫자만 입력하세요. I열 번호를 비우면 학년과 반만 표시됩니다. 숫자의 첫 0이 사라지지 않도록 엑셀에서 텍스트 형식을 사용하세요.</p>
  <p>전체 저장을 누르면 기존 명단은 암호화해 보관하고 새 명단만 학부모 조회에 사용합니다. 보관 대상은 학생 정보와 배정 반이며, 반별 링크와 화면 설정은 유지됩니다.</p>
  {rows.length>0&&<b>입력 {rows.length}명 · {names.join(', ')}</b>}
  <button className="quiet" onClick={()=>T(1)}>학생 명단 확인</button></>:tab===7?<><h2>명단 이력 · 백업</h2>
