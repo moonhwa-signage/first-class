@@ -1,0 +1,21 @@
+name: School sync
+on:
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: school-sync
+jobs:
+  sync:
+    if: github.event.repository.fork && vars.SCHOOL_AUTO_SYNC == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Sync main from the original repository without a force push
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq '.parent.full_name')" = 'yourjune21/first-class'
+          gh api -X POST "repos/$GITHUB_REPOSITORY/merge-upstream" -f branch=main

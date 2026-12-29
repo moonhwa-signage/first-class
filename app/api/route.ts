@@ -39,21 +39,21 @@ async function seal(rows:string[][],uid:string,salt:string){
 }
 export async function GET(){const {copy,open,period,usePhone=true,theme=1}=await current()
  const now=Date.now()
- return send({copy,theme,open:open&&phase(period,now)==='조회 중',period:open?period:undefined,now,usePhone,configured:!!await read('config')})}
+ return send({copy,theme,open:open&&phase(period,now)==='조회 중',period:open?period:undefined,now,usePhone,configured:!!await read('config'),needsSetup:!await read('config')&&!await read('adminCredential')})}
 export async function POST(req:Request){
  if(!req.headers.get('content-type')?.startsWith('application/json')||req.headers.get('sec-fetch-site')==='cross-site')return error('허용되지 않은 요청입니다.',403)
- const {action,key,newKey,fields,config:submitted,rows:incoming,clear,reset,archive}=await req.json() as {archive:string,action:string,newKey:string,key:string,fields:{name:string,birth:string,phone:string},config:Config,rows:string[][],clear:boolean,reset?:boolean}
+ const {action,key,newKey,school,fields,config:submitted,rows:incoming,clear,reset,archive}=await req.json() as {archive:string,school?:string,action:string,newKey:string,key:string,fields:{name:string,birth:string,phone:string},config:Config,rows:string[][],clear:boolean,reset?:boolean}
  const uid=env.ROSTER_KEY||''
  const password=env.ADMIN_PASSWORD||''
  if(action!=='lookup'&&(uid.length<32||password.length<12||uid===password))return error('Cloudflare Secret에 ADMIN_PASSWORD(12자 이상)와 ROSTER_KEY(32자 이상)를 서로 다르게 설정해 주세요.',503)
  const now=Math.floor(Date.now()/300000)
- const auth=action==='admin'||action==='changePassword'
+ const auth=action==='setup'||action==='admin'||action==='changePassword'
  const address=await hash((req.headers.get('cf-connecting-ip')||'anonymous')+now+String(auth?'auth':action==='lookup'?'lookup':'manage'))
  const q=(sql:string,...params:string[])=>db().prepare(sql).bind(...params)
  const limit=await db().prepare('INSERT INTO limits VALUES (?,1,?) ON CONFLICT(id) DO UPDATE SET n=n+1 RETURNING n').bind(address,now+1).first<number>('n')
  if(limit===1)await db().prepare('DELETE FROM limits WHERE expires<=?').bind(now).run()
  if((limit||0)>(auth?10:60))return error('요청이 많습니다. 5분 후 다시 시도해 주세요.',429)
- const c=await current()
+ let c=await current()
  if(action==='lookup'){
   if(!fields||[fields.name,fields.birth,fields.phone??''].some(v=>typeof v!=='string'||v.length>80))return error('입력을 확인해 주세요.')
   if(uid.length<32)return error('서버 설정을 확인해 주세요.',503)
@@ -70,10 +70,29 @@ export async function POST(req:Request){
   if(!logged.meta.changes&&(await current()).version!==c.version)return error('명단이 변경되었습니다. 다시 조회하세요.')
   return send({room:{...(c.rooms.find(r=>r.name===name)||{name,url:'',label:''}),number},copy:c.copy})
  }
- const record=await read('adminCredential')
+ let record=await read('adminCredential')
+ if(action==='setup'){
+  if(record||await read('config'))return error('이미 설정된 학교입니다. 새로고침 후 로그인하세요.',409)
+  if(!await verify(key,null,password))return error('초기 설치 인증 코드를 확인하세요.',401)
+  if(typeof school!=='string'||!school.trim()||school.trim().length>80)return error('학교명을 확인하세요.')
+  if(typeof newKey!=='string'||newKey.trim().length<12||newKey.length>128||newKey===password||newKey===uid)return error('설치 코드와 다른 관리자 비밀번호를 12~128자로 입력하세요.')
+  const salt=crypto.randomUUID()
+  record=JSON.stringify({salt,digest:await derive(newKey,salt)})
+  c={...initial,copy:{...defaults,school:school.trim()},version:crypto.randomUUID(),open:false}
+  // Both inserts must succeed together. Never overwrite a concurrently initialized school.
+  try{
+   await db().batch([q("INSERT INTO data VALUES ('config',?)",JSON.stringify(c)),q("INSERT INTO data VALUES ('adminCredential',?)",record)])
+  }catch(e){
+   if(await read('config'))return error('이미 설정되었습니다. 새로고침 후 로그인하세요.',409)
+   throw e
+  }
+ }
  const sessionKey=password+(record||'')
- if(action==='admin'){
-  if(!await verify(key,record,password))return error('관리자 비밀번호를 확인해 주세요.',401)
+ if(action==='admin'||action==='setup'){
+  if(action==='admin'){
+   if(!record&&!await read('config'))return error('최초 학교 설정을 먼저 완료하세요.',409)
+   if(!await verify(key,record,password))return error('관리자 비밀번호를 확인해 주세요.',401)
+  }
   const token=crypto.randomUUID(),secret=crypto.randomUUID()
   await q("INSERT OR REPLACE INTO data VALUES ('session',?)",JSON.stringify({digest:await hash(token+secret+sessionKey),expires:Date.now()+3600000})).run()
   return sessionResponse({...c,token},secret)

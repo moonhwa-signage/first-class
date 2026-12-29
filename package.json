@@ -1,6 +1,6 @@
 {
   "name": "first-class",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "private": true,
   "engines": {
     "node": ">=22.13.0"
@@ -8,13 +8,14 @@
   "scripts": {
     "dev": "npm run build && wrangler dev --local",
     "build": "tsc --noEmit && vite build",
-    "deploy": "wrangler deploy",
+    "deploy": "node scripts/deploy.mjs",
     "check": "wrangler deploy --dry-run"
   },
   "dependencies": {
     "@types/qrcode": "^1.5.6",
     "exceljs": "^4.4.0",
     "fflate": "^0.8.2",
+    "jsonc-parser": "^3.3.1",
     "lucide-react": "^1.31.0",
     "pdf-lib": "^1.17.1",
     "qrcode": "^1.5.4",

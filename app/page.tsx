@@ -24,12 +24,13 @@ function remember(tab?:number){
 async function api(body?:object){
  const res=await fetch('/api',body?{method:'POST',headers:{Authorization:'Bearer '+sessionToken,'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'})
  if(res.status===500)throw Error('서버 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.')
- const data=await res.json().catch(()=>{throw Error('연결을 확인하고 다시 시도해 주세요.')}) as Config & {config:Config,remaining:number,times:number[],now:number,records:Snapshot[],error:string,configured:boolean,room:Room,list:string[][],token:string}
+ const data=await res.json().catch(()=>{throw Error('연결을 확인하고 다시 시도해 주세요.')}) as Config & {needsSetup:boolean,config:Config,remaining:number,times:number[],now:number,records:Snapshot[],error:string,configured:boolean,room:Room,list:string[][],token:string}
  if(!res.ok)throw Error(data.error)
  return data
 }
 export default function Home(){
  const [c,set]=useState(initial),[screen,go]=useState('home'),[fields,F]=useState(blank),[room,R]=useState<Room|null>(null),[busy,B]=useState(false),[err,E]=useState(''),[key,K]=useState(''),[tab,T]=useState(0),[raw,W]=useState(''),[saved,S]=useState(''),[clear,D]=useState(false),[ready,A]=useState(false),[registered,G]=useState(false)
+ const [setup,Setup]=useState(false)
  const [trial,preview]=useState(false),[choice,choose]=useState(0)
  const [clock,offset]=useState(0)
  const file=useRef<HTMLInputElement>(null)
@@ -50,7 +51,7 @@ export default function Home(){
  const [showSample,show]=useState(false)
  const a=c.copy,admin=screen==='admin'
  async function run(fn:()=>Promise<void>){B(true);E('');S('');try{await fn()}catch(e){E(e instanceof Error?e.message:'다시 시도해 주세요.')}finally{B(false)}}
- function home(){remember();baseline(initial);Times([]);Warn(false);Menu(false);preview(false);H([]);resetArchive();if(sessionToken){void api({action:'logout'}).catch(()=>{});sessionToken=''}L([]);go('home');F(blank);R(null);K('');W('');D(false);A(false);set(initial);run(async()=>{const v=await api();offset(v.now-Date.now());set({...initial,theme:v.theme,period:v.period,copy:{...defaults,...v.copy},usePhone:v.usePhone,open:v.open});G(v.configured);A(true)})}
+ function home(){remember();baseline(initial);Times([]);Warn(false);Menu(false);preview(false);H([]);resetArchive();if(sessionToken){void api({action:'logout'}).catch(()=>{});sessionToken=''}L([]);go('home');F(blank);R(null);K('');W('');D(false);A(false);set(initial);run(async()=>{const v=await api();offset(v.now-Date.now());set({...initial,theme:v.theme,period:v.period,copy:{...defaults,...v.copy},usePhone:v.usePhone,open:v.open});G(v.configured);Setup(v.needsSetup);A(true)})}
  const [restoring,restoringNow]=useState(true)
  useEffect(()=>{
   let saved
@@ -98,8 +99,12 @@ export default function Home(){
   if(last===7)return loadLists()
   const v=await api({action:'stats'});L(v.list);Times(v.times)
  }
- function login(){run(async()=>{
-  const {token,...config}=await api({action:'admin',key})
+ function login(form:HTMLFormElement){run(async()=>{
+  const data=new FormData(form)
+  const newKey=String(data.get('newKey')||'')
+  if(setup&&newKey!==data.get('confirm'))throw Error('새 비밀번호가 일치하지 않습니다.')
+  const {token,...config}=await api(setup?{action:'setup',key,school:data.get('school'),newKey}:{action:'admin',key})
+  Setup(false)
   sessionToken=token;enter(config,4,3600000);await statsForTab(4)
  })}
  const rows=raw.trim().split(/\r?\n/).filter(s=>s.trim()).map(s=>s.split(s.includes('\t')?'\t':',').map(v=>v.trim())).map(fromSheet).filter((r,i)=>i!==0||!['성명','이름','학생 성명'].includes(r[0])||!r[1]?.includes('생년'))
@@ -217,12 +222,18 @@ export default function Home(){
  {!room&&<><div><select aria-label="체험할 반" value={choice} onChange={e=>practice(Number(e.target.value))}>{options.map((r,i)=><option key={i} value={i}>{placement(r.name)} · {example(i).name}</option>)}</select><button type="button" onClick={()=>practice(choice)}>예시 채우기</button></div>
  <button type="button" className="tryError" onClick={()=>{F({...example(choice),name:'조회예시없음'});E('')}}>불일치 예시 입력</button></>}
  </div>}
- <div className="heading"><b>{a.year}</b><h1>{room?a.result:screen==='login'?'관리자 로그인':a.title}</h1><p>{room?format(a.welcome):screen==='login'?'학교 관리자 비밀번호를 입력해 주세요.':a.intro}</p></div>
+ <div className="heading"><b>{a.year}</b><h1>{room?a.result:screen==='login'?(setup?'최초 학교 설정':'관리자 로그인'):a.title}</h1><p>{room?format(a.welcome):screen==='login'?(setup?'학교 관리자만 한 번 진행합니다. 신입생 명단은 설정 후 등록하세요.':'학교 관리자 비밀번호를 입력해 주세요.'):a.intro}</p></div>
  {screen!=='login'&&(a.notice||a.admission)&&<div className="notice">{a.notice&&<p><b>학교 공지</b>{a.notice}</p>}{a.admission&&<p><b>입학식 안내</b>{a.admission}</p>}</div>}
  {room?<section className="result">{demo&&<p>미리보기</p>}<CheckCircle2 size={38}/><p>{fields.name.trim()} 학생의 배정 학급</p><strong>{placement(room.name)}</strong>{room.number&&<b className="studentNo">{room.number}번</b>}{(demo||(trial&&synthetic))&&<><p>{format(a.message)}</p><button className="primary" onClick={()=>show(!showSample)}>{a.link}<ExternalLink size={18}/></button>{showSample&&<p className="note">예시 링크입니다. 실제 조회에서는 설정한 반별 주소가 새 창에서 열립니다.</p>}</>}{trial&&!synthetic&&!room.url&&<p className="note">이 반은 링크가 없어 실제 결과에 버튼이 표시되지 않습니다.</p>}
  {trial&&room.url&&!/^https:\/\//i.test(room.url)&&<p role="alert">https://로 시작하는 링크를 입력해 주세요.</p>}
  {room.url&&(!trial||/^https:\/\//i.test(room.url))&&<><p>{format(a.message)}</p><a className="primary" href={room.url} target="_blank" rel="noopener noreferrer">{format(room.label||a.link)}<ExternalLink size={19}/></a></>}<button className="again" onClick={()=>resultImage(c,fields.name,placement(room.name,room.number))}>결과 이미지 저장 ↓</button><button className="again" onClick={()=>{R(null);F({...fields,name:'',birth:''});E('')}}>형제·자매 조회</button><button className="again" onClick={trial?()=>practice(choice):home}><ArrowLeft size={16}/>{a.back}</button></section>
- :screen==='login'?<form onSubmit={e=>{e.preventDefault();login()}}><label>관리자 비밀번호<div className="field"><LockKeyhole/><input type="password" required value={key} onChange={e=>K(e.target.value)}/></div></label>{alert}<button disabled={busy} className="primary">관리자 로그인</button></form>:
+ :screen==='login'?<form onSubmit={e=>{e.preventDefault();login(e.currentTarget)}}>
+ {setup&&<label>학교명<div className="field"><input name="school" required maxLength={80} placeholder="학교 이름"/></div></label>}
+ <label>{setup?'초기 설치 인증 코드':'관리자 비밀번호'}<div className="field"><LockKeyhole/><input type="password" autoComplete="current-password" required value={key} onChange={e=>K(e.target.value)}/></div></label>
+ {setup&&<><p>Cloudflare의 ADMIN_PASSWORD로 인증한 뒤 별도의 로그인 비밀번호를 정하세요.</p>
+ <label>새 관리자 비밀번호<div className="field"><input type="password" required name="newKey" autoComplete="new-password" minLength={12} maxLength={128} placeholder="설치 코드와 다른 12자 이상"/></div></label>
+ <label>새 비밀번호 확인<div className="field"><input type="password" required name="confirm" autoComplete="new-password" minLength={12} maxLength={128}/></div></label></>}
+ {alert}<button disabled={busy||!ready} className="primary">{setup?'설정 완료 및 로그인':'관리자 로그인'}</button></form>:
  <form autoComplete="off" onSubmit={e=>{e.preventDefault()
  if(!fields.name.trim()){E('학생 성명을 입력하세요.');return}
  if(!normalize(fields.name,fields.birth,'',true)){E('생년월일을 6자리 또는 8자리로 확인하세요.');return}

@@ -2,7 +2,7 @@
 
 학부모는 학생 정보를 입력해 배정된 반과 학급 링크를 확인합니다. 관리자는 엑셀로 명단을 등록하고, 이전 명단과 비교하거나 PDF·JPG로 출력할 수 있습니다.
 
-## v2.0 운영 순서
+## v2.1 운영 순서
 
 1. **환경설정**에서 학교명, 안내 문구, 입학식 공지, 조회 기간, 연락처 확인 여부와 학부모 화면 디자인을 선택합니다. 관리자 화면 상단의 조회 체험은 통계에 포함되지 않습니다.
 2. **엑셀 관리**에서 양식을 받아 작성하고 업로드합니다. 오류가 표시되면 해당 행을 수정한 뒤 다시 불러오세요. **학생 명단**에서 추가·수정하거나 체크한 학생을 다른 반으로 이동하고 삭제할 수 있습니다. 마지막 학생까지 비울 때는 명단 이력에서 초기화하세요.
@@ -22,7 +22,7 @@
 | 배포는 됐지만 관리자 로그인이 안 됩니다 | [5. 관리자 비밀번호와 암호화 키 등록](#step5) |
 | 빌드 또는 배포가 실패했습니다 | [8. 오류 해결](#step8) |
 
-> **원본 저장소는 [yourjune21/first-class](https://github.com/yourjune21/first-class)입니다.** 학교별로 포크한 뒤 해당 학교의 저장소에서만 D1을 설정하세요. 기존 학교의 D1 ID와 암호화 키는 유지하세요.
+> 원본은 [yourjune21/first-class](https://github.com/yourjune21/first-class)입니다. 원본에 연결할 권한이 있으면 직접 연결합니다. 다른 계정은 한 번만 포크하고 7단계에서 자동 동기화를 설정하세요.
 
 <a id="step1"></a>
 ## 1. 준비하기
@@ -33,7 +33,7 @@
 - [Cloudflare](https://dash.cloudflare.com/)의 **Workers**는 웹사이트와 조회 기능을 실행하고, **D1**은 명단과 설정을 저장합니다.
 - 비밀번호 관리 도구를 준비하세요. 관리자 비밀번호와 명단 암호화 키를 서로 다른 값으로 만들어 보관합니다.
 
-### 내 GitHub에 소스 복사하기
+### 원본을 직접 연결할 수 없는 경우에만 한 번 포크하기
 
 1. GitHub에 로그인하고 [원본 저장소](https://github.com/yourjune21/first-class)를 엽니다.
 2. 오른쪽 위 **Fork**를 누릅니다. **Owner**에서 자신의 계정을 고르고 **Repository name**은 `first-class`로 둡니다.
@@ -53,35 +53,24 @@
 앱이 처음 서버에 접속할 때 필요한 표를 만듭니다. SQL을 직접 입력할 필요가 없습니다.
 
 <a id="step3"></a>
-## 3. 복사한 저장소에 내 D1 ID 넣기
+## 3. 학교별 빌드 변수 준비
 
-**다른 Cloudflare 계정에 새로 설치할 때 꼭 필요한 단계입니다.** 원본에는 학교별 DB ID가 없습니다.
+GitHub의 파일을 편집하지 않아도 됩니다. 4단계에서 Worker를 만들 때 **Build variables and secrets**를 열어 아래 값을 입력합니다. 이미 만든 Worker라면 **Settings → Build → Build variables and secrets**에서 설정합니다.
 
-1. GitHub에서 **내 계정의 저장소 → main → wrangler.jsonc**를 엽니다.
-2. 오른쪽 위 연필 아이콘 **Edit this file**을 누릅니다.
-3. 아래 예시처럼 `database_name` 값 뒤에 쉼표를 붙이고 `database_id` 항목을 추가합니다. 예시 문구 대신 2단계에서 복사한 Database ID를 넣으세요. 이미 `database_id`가 있으면 해당 학교의 ID가 맞는지 확인하세요.
+| 이름 | 값 |
+|---|---|
+| `D1_DATABASE_ID` | 2단계에서 복사한 학교 D1의 Database ID. 따옴표 없이 입력 |
+| `D1_DATABASE_NAME` | DB 이름이 first-class-db와 다를 때만 입력 |
+| `SCHOOL_WORKER_NAME` | Worker 이름이 first-class와 다를 때만 입력 |
 
-```json
-{
-"d1_databases": [
-  {
-    "binding": "DB",
-    "database_name": "first-class-db",
-    "database_id": "여기를-내-D1-Database-ID로-교체"
-  }
-]
-}
-```
-
-4. DB 이름을 다르게 만들었다면 `database_name`도 일치시킵니다. `binding`은 반드시 대문자 `DB`로 유지합니다. 파일의 나머지 부분은 그대로 둡니다.
-5. **Commit changes**를 누르고 `main`에 저장합니다. 변경된 파일을 다시 열어 ID 앞뒤에 공백이나 따옴표가 더 들어가지 않았는지 확인합니다.
+이 항목들은 배포에만 사용합니다. 비밀번호와 암호화 키는 여기 넣지 말고 5단계에서 등록하세요. 생성 화면에서 빌드 변수를 입력할 수 없다면 Worker를 만든 후 Build 설정에서 등록하고 다시 배포하세요.
 
 <a id="step4"></a>
 ## 4. Workers에 GitHub 연결하고 배포하기
 
 1. Cloudflare에서 **Workers & Pages → Create application → GitHub**로 들어갑니다. 화면에 **Import a repository** 또는 **Continue with GitHub**가 표시되면 선택합니다.
-2. GitHub 연결 요청이 나오면 복사본이 있는 계정으로 로그인합니다. **Only select repositories**를 선택하고 `first-class`를 지정한 뒤 **Install & Authorize** 또는 **Save**를 누릅니다.
-3. Cloudflare로 돌아와 `내계정/first-class`를 선택합니다. **Workers** 배포 화면에서 아래 값을 확인합니다.
+2. GitHub 연결 요청이 나오면 저장소 연결 권한이 있는 계정으로 로그인합니다. **Only select repositories**를 선택하고 `first-class`를 지정한 뒤 **Install & Authorize** 또는 **Save**를 누릅니다.
+3. Cloudflare로 돌아와 원본 `yourjune21/first-class` 또는 학교 포크 `내계정/first-class`를 선택합니다. **Workers** 배포 화면에서 아래 값을 확인합니다.
 
 | 화면 항목 | 입력하거나 선택할 값 |
 |---|---|
@@ -96,7 +85,7 @@
 5. **Builds**에서 최신 작업이 **Success**인지 확인합니다. 빌드 성공 뒤에 배포 명령까지 성공해야 합니다.
 6. Worker의 **Settings → Domains & Routes**에서 `workers.dev` 주소를 엽니다. 주소 예시는 `https://first-class.내하위도메인.workers.dev`입니다. 실제 화면에 표시된 주소를 사용하세요.
 
-**확인할 점** · Pages의 빌드 출력 폴더를 입력하는 화면이 나오면 Workers 생성 화면으로 돌아가세요. 이 앱은 `wrangler.jsonc`에서 정적 파일 폴더를 이미 `./dist`로 지정합니다. 배포 명령이 기본값 `npx wrangler deploy`라면 이 저장소의 `npm run deploy`와 같은 동작입니다.
+**배포 명령은 반드시 `npm run deploy`로 지정합니다.** `npx wrangler deploy`를 사용하면 학교별 빌드 변수가 반영되지 않습니다. 임시 배포 설정에서 D1을 연결하고 `keep_vars`를 켭니다. 배포 후 임시 파일은 삭제됩니다.
 
 <a id="step5"></a>
 ## 5. 관리자 비밀번호와 암호화 키 등록
@@ -109,7 +98,7 @@
 
 | Name | Value에 넣을 내용 | 용도 |
 |---|---|---|
-| `ADMIN_PASSWORD` | 직접 정한 12자 이상의 비밀번호 | 최초 관리자 로그인 |
+| `ADMIN_PASSWORD` | 직접 정한 12자 이상의 비밀번호 | 최초 설치 인증 코드 |
 | `ROSTER_KEY` | 비밀번호 관리 도구로 생성한 무작위 영문·숫자 64자 권장, 최소 32자 | 명단 암호화 및 조회 |
 
 4. 두 값은 서로 다르게 설정합니다. **저장하기 전에** 학교에서 관리하는 안전한 장소에 따로 보관하세요. 저장한 Secret은 대시보드에서 원문을 다시 볼 수 없습니다.
@@ -121,7 +110,7 @@
 <a id="step6"></a>
 ## 6. 학부모에게 주소를 안내하기 전 점검
 
-1. 배포 주소를 열고 오른쪽 위 **관리자**에서 `ADMIN_PASSWORD`로 로그인합니다.
+1. 새 학교는 **관리자 → 최초 학교 설정**에서 학교명과 설치 인증 코드(`ADMIN_PASSWORD`)를 입력하고 별도 비밀번호를 두 번 입력합니다. 이후 새 비밀번호로 로그인합니다. 기존 학교는 기존 비밀번호로 로그인합니다. 두 Secret은 계속 유지하세요.
 2. **문구·옵션**에서 학교명, 학년도, 안내 문구와 조회 조건을 정합니다. 기본값은 성명·생년월일·연락처 세 항목입니다.
 3. **학부모 조회 체험**을 눌러 예시 학생으로 정상 결과와 불일치 안내를 확인합니다. 체험은 저장 전 설정을 반영하며 운영 명단을 변경하지 않습니다.
 4. **학생 명단 → 양식 다운로드**를 누릅니다. 첫 번째 시트에 아래처럼 가상 학생 한 명을 입력해 `.xlsx`로 저장합니다. 연락처는 첫 0이 유지되도록 텍스트 형식을 사용합니다.
@@ -139,14 +128,19 @@
 <a id="step7"></a>
 ## 7. 기존 사이트 업데이트
 
-업데이트는 `yourjune21/first-class`의 `main`에 게시합니다. 학교별 포크에서 **Sync fork → Update branch**를 사용하세요. 충돌이 표시되면 변경을 버리지 말고 학교별 D1 설정을 유지하면서 병합하세요.
+### 기존 학교가 한 번만 전환하는 방법
 
-1. **Workers & Pages → first-class → Settings → Build**에서 연결된 GitHub 계정, 저장소, 운영 브랜치를 확인합니다. 연결이 없는 경우 **Connect**로 기존 Worker에 저장소를 연결합니다.
-2. 변경사항을 `main`에 반영합니다. 다른 저장소에서 코드를 가져올 때는 `wrangler.jsonc`의 **내 계정 D1 ID**가 유지되는지 먼저 확인합니다.
-3. **Builds**에서 새 커밋과 일치하는 작업이 성공했는지 확인합니다. 이전 작업의 **Retry**는 예전 코드를 다시 배포할 수 있습니다.
-4. **Deployments**에서 새 버전이 활성화됐는지 확인하고 사이트를 새로고침합니다. 관리자 체험으로 화면을 점검합니다.
+1. 기존 앱에서 명단 이력 메뉴로 암호화 백업을 받습니다. 기존 Worker, D1, ADMIN_PASSWORD, ROSTER_KEY는 유지합니다. 기존 학교에서 최초 설치 화면이 뜨면 진행하지 말고 DB 연결을 확인하세요.
+2. 기존 Worker의 **Settings → Build**에서 같은 학교의 D1 ID를 3단계대로 설정합니다. 빌드 명령은 `npm run build`, 배포 명령은 `npm run deploy`로 저장합니다. 예전 방식의 wrangler.jsonc에 ID가 있어도 계속 지원합니다. 두 ID가 다르면 배포가 중단됩니다.
+3. 포크 사용자는 **Sync fork → Update branch**로 최초 한 번 최신 버전을 가져옵니다. 충돌이 있으면 변경 사항을 버리지 말고 학교별 설정을 보존해 병합하세요. 학교별 ID를 빌드 변수로 옮긴 뒤에는 원본과 같은 wrangler.jsonc를 유지할 수 있습니다.
+4. **Builds**에서 새 커밋의 성공 여부를 확인하고 **Bindings → DB**가 원래 DB인지 확인합니다. 로그인하고 학생 수와 설정을 확인하세요.
 
-업데이트할 때 Worker와 D1을 다시 만들거나 Secret을 재등록할 필요는 없습니다. 코드 변경만으로 학생 명단이 자동 이전되지는 않습니다.
+### 이후 자동 업데이트
+
+- **원본 직접 연결** 시 Worker의 Git 연동에서 `yourjune21/first-class`의 운영 브랜치를 `main`으로 지정하고 자동 배포를 켭니다. 이 방법은 원본 GitHub 앱 연결 권한이 필요합니다.
+- **학교 포크**는 Cloudflare에서 해당 포크의 `main` 자동 배포를 켭니다. GitHub 포크의 **Actions** 탭에서 워크플로를 활성화하고 **Settings → Secrets and variables → Actions → Variables → New repository variable**에서 이름 `SCHOOL_AUTO_SYNC`, 값 `true`를 추가합니다. **Actions → School sync → Run workflow**로 첫 실행을 확인합니다. 포크에 쓰기 권한이 허용되어야 합니다.
+- 자동 동기화는 6시간마다 원본 main을 확인합니다. 원본 변경이 학교 앱에도 반영되므로 원본을 신뢰하는 경우에만 켜세요. 변수를 삭제하면 중단됩니다. 저장소 정책, 충돌, 장기간 미사용으로 실패하거나 멈추면 Actions 로그를 확인하고 수동으로 동기화하세요. 강제 덮어쓰기는 하지 않습니다.
+- 매번 포크나 비밀번호 재설정이 필요하지 않습니다. 새 Worker 생성이나 다른 D1 연결은 기존 데이터 이전을 의미하지 않습니다.
 
 <a id="step8"></a>
 ## 8. 오류 해결
@@ -154,7 +148,7 @@
 | 증상 | 확인 및 해결 방법 |
 |---|---|
 | 저장소가 목록에 없음 | GitHub의 [설치된 앱](https://github.com/settings/installations)에서 Cloudflare의 저장소 접근 범위를 확인합니다. 저장소 소유 계정에서 설정하세요. |
-| `10181` 또는 `D1 binding 'DB' ... not found` | 2~3단계의 계정과 DB ID를 비교합니다. `site-creator-d1`이나 `00000000-0000-4000-8000-000000000000`이 보이면 옛 버전입니다. 연결한 저장소와 브랜치를 먼저 확인하고 최신 코드에 실제 D1 ID를 반영합니다. |
+| `10181` 또는 `D1 binding 'DB' ... not found` | 2~3단계의 계정과 DB ID를 비교합니다. `site-creator-d1`이나 `00000000-0000-4000-8000-000000000000`이 보이면 옛 버전입니다. 연결한 저장소와 브랜치를 먼저 확인하고 빌드 변수 D1_DATABASE_ID를 확인합니다. |
 | `Success: Build command completed` 뒤에 실패 | 앱 컴파일만 성공한 상태입니다. 로그 끝에서 `[ERROR]`와 바로 아래 오류 번호를 찾습니다. 배포 명령과 D1 연결을 점검합니다. |
 | `dist` 폴더가 없다고 나옴 | 루트가 저장소 최상위인지, 빌드 명령이 `npm run build`인지 확인합니다. |
 | 사이트 주소가 열리지 않음 | **Settings → Domains & Routes**에서 `workers.dev` 주소가 활성화돼 있는지 확인합니다. |
