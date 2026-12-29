@@ -230,7 +230,7 @@ export default function Home(){
  :screen==='login'?<form onSubmit={e=>{e.preventDefault();login(e.currentTarget)}}>
  {setup&&<label>학교명<div className="field"><input name="school" required maxLength={80} placeholder="학교 이름"/></div></label>}
  <label>{setup?'초기 설치 인증 코드':'관리자 비밀번호'}<div className="field"><LockKeyhole/><input type="password" autoComplete="current-password" required value={key} onChange={e=>K(e.target.value)}/></div></label>
- {setup&&<><p>Cloudflare의 ADMIN_PASSWORD로 인증한 뒤 별도의 로그인 비밀번호를 정하세요.</p>
+ {setup&&<><p>명단 암호화 키는 자동으로 생성됩니다. 설치 인증 코드(ADMIN_PASSWORD)는 변경하지 말고 보관하세요. 로그인 비밀번호는 별도로 정하세요.</p>
  <label>새 관리자 비밀번호<div className="field"><input type="password" required name="newKey" autoComplete="new-password" minLength={12} maxLength={128} placeholder="설치 코드와 다른 12자 이상"/></div></label>
  <label>새 비밀번호 확인<div className="field"><input type="password" required name="confirm" autoComplete="new-password" minLength={12} maxLength={128}/></div></label></>}
  {alert}<button disabled={busy||!ready} className="primary">{setup?'설정 완료 및 로그인':'관리자 로그인'}</button></form>:
