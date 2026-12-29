@@ -14,10 +14,17 @@ const labels={notice:'학교 공지사항',admission:'입학식 안내',school:'
 const blank={name:'',birth:'',phone:''}
 type Snapshot={id:string,total:number,time:number}
 let sessionToken=""
+const tabKey='first-class.admin'
+function remember(tab?:number){
+ try{
+  if(tab===undefined)sessionStorage.removeItem(tabKey)
+  else sessionStorage.setItem(tabKey,JSON.stringify({token:sessionToken,tab}))
+ }catch{/* Storage may be disabled. */}
+}
 async function api(body?:object){
  const res=await fetch('/api',body?{method:'POST',headers:{Authorization:'Bearer '+sessionToken,'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'})
  if(res.status===500)throw Error('서버 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.')
- const data=await res.json().catch(()=>{throw Error('연결을 확인하고 다시 시도해 주세요.')}) as Config & {times:number[],now:number,records:Snapshot[],error:string,configured:boolean,room:Room,list:string[][],token:string}
+ const data=await res.json().catch(()=>{throw Error('연결을 확인하고 다시 시도해 주세요.')}) as Config & {config:Config,remaining:number,times:number[],now:number,records:Snapshot[],error:string,configured:boolean,room:Room,list:string[][],token:string}
  if(!res.ok)throw Error(data.error)
  return data
 }
@@ -43,8 +50,24 @@ export default function Home(){
  const [showSample,show]=useState(false)
  const a=c.copy,admin=screen==='admin'
  async function run(fn:()=>Promise<void>){B(true);E('');S('');try{await fn()}catch(e){E(e instanceof Error?e.message:'다시 시도해 주세요.')}finally{B(false)}}
- function home(){baseline(initial);Times([]);Warn(false);Menu(false);preview(false);H([]);resetArchive();if(sessionToken){void api({action:'logout'}).catch(()=>{});sessionToken=''}L([]);go('home');F(blank);R(null);K('');W('');D(false);A(false);set(initial);run(async()=>{const v=await api();offset(v.now-Date.now());set({...initial,theme:v.theme,period:v.period,copy:{...defaults,...v.copy},usePhone:v.usePhone,open:v.open});G(v.configured);A(true)})}
- useEffect(()=>{home()},[])
+ function home(){remember();baseline(initial);Times([]);Warn(false);Menu(false);preview(false);H([]);resetArchive();if(sessionToken){void api({action:'logout'}).catch(()=>{});sessionToken=''}L([]);go('home');F(blank);R(null);K('');W('');D(false);A(false);set(initial);run(async()=>{const v=await api();offset(v.now-Date.now());set({...initial,theme:v.theme,period:v.period,copy:{...defaults,...v.copy},usePhone:v.usePhone,open:v.open});G(v.configured);A(true)})}
+ const [restoring,restoringNow]=useState(true)
+ useEffect(()=>{
+  let saved
+  try{saved=JSON.parse(sessionStorage.getItem(tabKey)||'null')}catch{}
+  if(!saved?.token){home();restoringNow(false);return}
+  sessionToken=saved.token
+  const last=Number.isInteger(saved.tab)&&saved.tab>=0&&saved.tab<8?saved.tab:4
+  run(async()=>{
+   let result
+   try{result=await api({action:'resume'})}
+   catch{sessionToken='';home();return}
+   enter(result.config,last,result.remaining)
+   if(window.history.state?.firstClassPreview)window.history.replaceState(null,'')
+   await statsForTab(last)
+  }).finally(()=>restoringNow(false))
+ },[])
+ useEffect(()=>{if(admin&&sessionToken)remember(tab)},[admin,tab])
  useEffect(()=>{
   if(screen!=='home'||!ready||!c.period)return
   const now=Date.now()+clock
@@ -67,8 +90,18 @@ export default function Home(){
   window.addEventListener('beforeunload',leave);return()=>window.removeEventListener('beforeunload',leave)
  },[admin,dirty])
  useEffect(()=>{if(!room||trial)return;const t=setTimeout(home,180000);return()=>clearTimeout(t)},[room,trial])
- function login(){run(async()=>{const {token,...config}=await api({action:'admin',key});sessionToken=token;const loaded={...config,copy:{...defaults,...config.copy}};set(loaded);baseline(loaded);extend(Date.now()+3600000);G(true);K('');go('admin');T(4)
- const v=await api({action:'stats'});L(v.list);Times(v.times)})}
+ function enter(config:Config,last:number,remaining:number){
+  const loaded={...config,copy:{...defaults,...config.copy}}
+  set(loaded);baseline(loaded);extend(Date.now()+remaining);G(true);K('');go('admin');T(last);remember(last)
+ }
+ async function statsForTab(last:number){
+  if(last===7)return loadLists()
+  const v=await api({action:'stats'});L(v.list);Times(v.times)
+ }
+ function login(){run(async()=>{
+  const {token,...config}=await api({action:'admin',key})
+  sessionToken=token;enter(config,4,3600000);await statsForTab(4)
+ })}
  const rows=raw.trim().split(/\r?\n/).filter(s=>s.trim()).map(s=>s.split(s.includes('\t')?'\t':',').map(v=>v.trim())).map(fromSheet).filter((r,i)=>i!==0||!['성명','이름','학생 성명'].includes(r[0])||!r[1]?.includes('생년'))
  const names=Array.from(new Set(rows.map(r=>r[3]).filter(Boolean)))
  function update(p:Partial<Config>){set({...c,...p});S('');E('')}
@@ -124,6 +157,7 @@ export default function Home(){
  const demo=!trial&&ready&&!registered&&!c.open
  function sample(){show(false);F({...blank,name:'김하늘'});R({name:'1학년 2반',url:'',label:''});E('')}
  const alert=err?<p role="alert">{err}</p>:null
+ if(restoring)return <main className="center" role="status">로그인 상태 확인 중…</main>
  return <div className={admin&&!trial?'app admin':'app theme'+(c.theme||1)}>
  {admin&&warn&&<div className="expiry">5분 이내 자동 로그아웃됩니다. 변경 사항을 저장하세요.<button disabled={busy} onClick={()=>run(async()=>{await api({action:'extend'});extend(Date.now()+3600000);Warn(false)})}>1시간 연장</button></div>}
  <header><div className="brand"><span><BookOpen size={23}/></span><div className="schoolName">{a.school}</div><small className="versionBadge" aria-label={'버전 '+appVersion}>v{appVersion}</small></div>

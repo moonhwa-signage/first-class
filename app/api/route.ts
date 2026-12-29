@@ -1,6 +1,11 @@
 import {env} from 'cloudflare:workers'
 import {initial,lookupId,keysFor,validPeriod,phase,defaults, type Config,type Room} from '../common'
 const send=(data:unknown,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store'}})
+function sessionResponse(data:unknown,secret=''){
+ const res=send(data)
+ res.headers.set('Set-Cookie','__Host-firstclass='+secret+'; Path=/; HttpOnly; Secure; SameSite=Strict'+(secret?'':'; Max-Age=0'))
+ return res
+}
 const error=(error:string,status=400)=>send({error},status)
 async function hash(value:string){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))),v=>v.toString(16).padStart(2,'0')).join('')}
 const enc=new TextEncoder()
@@ -69,13 +74,15 @@ export async function POST(req:Request){
  const sessionKey=password+(record||'')
  if(action==='admin'){
   if(!await verify(key,record,password))return error('관리자 비밀번호를 확인해 주세요.',401)
-  const token=crypto.randomUUID()+crypto.randomUUID()
-  await q("INSERT OR REPLACE INTO data VALUES ('session',?)",JSON.stringify({digest:await hash(token+sessionKey),expires:Date.now()+3600000})).run()
-  return send({...c,token})
+  const token=crypto.randomUUID(),secret=crypto.randomUUID()
+  await q("INSERT OR REPLACE INTO data VALUES ('session',?)",JSON.stringify({digest:await hash(token+secret+sessionKey),expires:Date.now()+3600000})).run()
+  return sessionResponse({...c,token},secret)
  }
  const token=req.headers.get('Authorization')?.replace(/^Bearer /,'')
+ const secret=req.headers.get('cookie')?.match(/(?:^|;\s*)__Host-firstclass=([0-9a-f-]{36})(?:;|$)/)?.[1]
  const session=JSON.parse(await read('session')||'{}')
- if(!token||session.expires<=Date.now()||session.digest!==await hash(token+sessionKey))return error('관리자 로그인이 만료되었습니다. 다시 로그인해 주세요.',401)
+ if(!secret||!token||session.expires<=Date.now()||session.digest!==await hash(token+secret+sessionKey))return error('관리자 로그인이 만료되었습니다. 다시 로그인해 주세요.',401)
+ if(action==='resume')return send({config:c,remaining:session.expires-Date.now()})
  if(action==='extend'){
   const r=await q("UPDATE data SET value=? WHERE id='session' AND value=?",JSON.stringify({...session,expires:Date.now()+3600000}),JSON.stringify(session)).run()
   return r.meta.changes?send({ok:true}):error('다시 로그인하세요.',401)
@@ -88,9 +95,9 @@ export async function POST(req:Request){
   const result=await q("INSERT OR REPLACE INTO data(id,value) SELECT 'adminCredential',? WHERE (SELECT value FROM data WHERE id='session')=? AND COALESCE((SELECT value FROM data WHERE id='adminCredential'),'')=?",next,JSON.stringify(session),record||'').run()
   if(!result.meta.changes)return error('로그인 상태가 변경되었습니다. 다시 로그인하세요.',409)
   await q("DELETE FROM data WHERE id='session' AND value=?",JSON.stringify(session)).run()
-  return send({changed:true})
+  return sessionResponse({changed:true})
  }
- if(action==='logout'){await db().prepare("DELETE FROM data WHERE id='session' AND value=?").bind(JSON.stringify(session)).run();return send({})}
+ if(action==='logout'){await db().prepare("DELETE FROM data WHERE id='session' AND value=?").bind(JSON.stringify(session)).run();return sessionResponse({})}
  if(action==='history'){
   const records=await db().prepare("SELECT id,json_extract(value,'$.count') AS total,json_extract(value,'$.time') AS time FROM data WHERE id LIKE 'history:%' ORDER BY time DESC").all()
   return send({records:records.results})
