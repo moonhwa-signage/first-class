@@ -61,24 +61,48 @@ export async function GET(){const {copy,open,period,usePhone=true,theme=1}=await
  return send({copy,theme,open:open&&phase(period,now)==='조회 중',period:open?period:undefined,now,usePhone,configured:!!await read('config'),needsSetup:!await read('config')&&!await read('adminCredential')})}
 export async function POST(req:Request){
  if(!req.headers.get('content-type')?.startsWith('application/json')||req.headers.get('sec-fetch-site')==='cross-site')return error('허용되지 않은 요청입니다.',403)
- const {action,key,newKey,school,fields,config:submitted,rows:incoming,clear,reset,archive}=await req.json() as {archive:string,school?:string,action:string,newKey:string,key:string,fields:{name:string,birth:string,phone:string},config:Config,rows:string[][],clear:boolean,reset?:boolean}
+ const {action,confirmation,version,key,newKey,school,fields,config:submitted,rows:incoming,clear,reset,archive}=await req.json() as {confirmation?:string,version?:string,archive:string,school?:string,action:string,newKey:string,key:string,fields:{name:string,birth:string,phone:string},config:Config,rows:string[][],clear:boolean,reset?:boolean}
  let uid=env.ROSTER_KEY||''
  const password=env.ADMIN_PASSWORD||''
  if(action!=='lookup'&&password.length<12)return error('Cloudflare Secret에 ADMIN_PASSWORD를 12자 이상으로 설정하세요.',503)
  const now=Math.floor(Date.now()/300000)
- const auth=action==='setup'||action==='admin'||action==='changePassword'
+ const recovery=action==='rotationInfo'||action==='rotateRosterKey'
+ const auth=recovery||action==='setup'||action==='admin'||action==='changePassword'
  const address=await hash((req.headers.get('cf-connecting-ip')||'anonymous')+now+String(auth?'auth':action==='lookup'?'lookup':'manage'))
  const q=(sql:string,...params:string[])=>db().prepare(sql).bind(...params)
  const limit=await db().prepare('INSERT INTO limits VALUES (?,1,?) ON CONFLICT(id) DO UPDATE SET n=n+1 RETURNING n').bind(address,now+1).first<number>('n')
  if(limit===1)await db().prepare('DELETE FROM limits WHERE expires<=?').bind(now).run()
  if((limit||0)>(auth?10:60))return error('요청이 많습니다. 5분 후 다시 시도해 주세요.',429)
+ // This path must work even if no previous roster key can be opened.
+ if(recovery){
+  const credential=await read('adminCredential')
+  if(!await verify(key,credential,password))return error('현재 관리자 비밀번호를 확인하세요.',401)
+  const raw=await read('config')
+  if(!raw)return error('학교 설정이 없습니다. 최초 설정을 진행하세요.',409)
+  const saved:Config=JSON.parse(raw)
+  if(action==='rotationInfo'){
+   const archives=await db().prepare("SELECT COUNT(*) AS n FROM data WHERE id LIKE 'history:%'").first<number>('n')
+   return send({school:saved.copy.school,total:Object.values(saved.counts).reduce((a,b)=>a+b,0),archives,version:saved.version})
+  }
+  if(confirmation!=='명단 영구 삭제')return error('확인 문구가 일치하지 않습니다.')
+  if(!version||version!==saved.version)return error('저장된 내용이 바뀌었습니다. 다시 확인하세요.',409)
+  const packed=await createEnvelope(password)
+  const next={...saved,counts:{},open:false,version:crypto.randomUUID()}
+  // Abort this entire batch if a save, password change or another rotation won the race.
+  await db().batch([
+   q("INSERT INTO data(id,value) SELECT 'conflict',NULL WHERE COALESCE((SELECT value FROM data WHERE id='config'),'')<>? OR COALESCE((SELECT value FROM data WHERE id='adminCredential'),'')<>?",raw,credential||''),
+   db().prepare("DELETE FROM data WHERE id IN ('print','salt','roster','session') OR id LIKE 'history:%' OR id LIKE 'seen:%'"),
+   q("INSERT OR REPLACE INTO data VALUES ('rosterKey:v1',?),('config',?)",packed,JSON.stringify(next))
+  ])
+  return sessionResponse({rotated:true})
+ }
  const envelope=await read('rosterKey:v1')
  if(envelope){
   try{uid=await openEnvelope(password,envelope)}
   catch{return error(action==='lookup'?'학교에 문의해 주세요.':'설치 당시의 ADMIN_PASSWORD를 복원하세요. 기존 명단 키를 열 수 없습니다.',503)}
  }else if(action!=='setup'&&(uid.length<32||uid===password)){
   if(!await read('config')&&!await read('adminCredential'))return error('최초 학교 설정을 먼저 완료하세요.',409)
-  return error(action==='lookup'?'학교에 문의해 주세요.':'기존 학교의 ROSTER_KEY가 필요합니다. 기존 값을 복원하세요.',503)
+  return error(action==='lookup'?'학교에 문의해 주세요.':'기존 ROSTER_KEY를 복원하세요. 기존 명단을 버리려면 아래에서 명단 삭제 및 키 재생성을 선택하세요.',503)
  }
  let c=await current()
  if(action==='lookup'){

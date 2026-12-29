@@ -247,3 +247,8 @@ summary{cursor:pointer}
 .theme5 .primary{color:#102c38;background:#ffda59;font-size:21px}
 .theme5 .result strong{font-size:46px;color:#102c38}
 .theme5 :is(form,.result){border:2px solid #324958}
+.recovery{margin:22px 0;color:#99372d}
+.recovery summary{text-align:center;font-weight:600}
+.recovery form{margin-top:12px}
+.recovery p{margin-bottom:15px}
+.recovery .primary{background:#ae3029;color:#fff}

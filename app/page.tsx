@@ -24,7 +24,7 @@ function remember(tab?:number){
 async function api(body?:object){
  const res=await fetch('/api',body?{method:'POST',headers:{Authorization:'Bearer '+sessionToken,'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'})
  if(res.status===500)throw Error('서버 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.')
- const data=await res.json().catch(()=>{throw Error('연결을 확인하고 다시 시도해 주세요.')}) as Config & {needsSetup:boolean,config:Config,remaining:number,times:number[],now:number,records:Snapshot[],error:string,configured:boolean,room:Room,list:string[][],token:string}
+ const data=await res.json().catch(()=>{throw Error('연결을 확인하고 다시 시도해 주세요.')}) as Config & {school:string,total:number,archives:number,needsSetup:boolean,config:Config,remaining:number,times:number[],now:number,records:Snapshot[],error:string,configured:boolean,room:Room,list:string[][],token:string}
  if(!res.ok)throw Error(data.error)
  return data
 }
@@ -98,6 +98,19 @@ export default function Home(){
  async function statsForTab(last:number){
   if(last===7)return loadLists()
   const v=await api({action:'stats'});L(v.list);Times(v.times)
+ }
+ function rotate(form:HTMLFormElement){
+  const data=new FormData(form)
+  const confirmation=data.get('confirmation'),currentPassword=data.get('password')
+  run(async()=>{
+   if(confirmation!=='명단 영구 삭제')throw Error('확인 문구에 명단 영구 삭제를 정확히 입력하세요.')
+   const info=await api({action:'rotationInfo',key:currentPassword})
+   if(!window.confirm(info.school+'의 현재 명단 '+info.total+'명, 보관본 '+info.archives+'건, 조회 기록을 모두 영구 삭제합니다.\n학부모 조회가 중지되며 되돌릴 수 없습니다. 새 키를 생성할까요?'))return
+   await api({action:'rotateRosterKey',key:currentPassword,confirmation,version:info.version})
+   form.reset();remember();sessionToken='';K('')
+   window.alert('명단 삭제 및 키 재생성이 완료되었습니다. 기존 관리자 비밀번호로 다시 로그인하세요.')
+   window.location.reload()
+  })
  }
  function login(form:HTMLFormElement){run(async()=>{
   const data=new FormData(form)
@@ -227,13 +240,21 @@ export default function Home(){
  {room?<section className="result">{demo&&<p>미리보기</p>}<CheckCircle2 size={38}/><p>{fields.name.trim()} 학생의 배정 학급</p><strong>{placement(room.name)}</strong>{room.number&&<b className="studentNo">{room.number}번</b>}{(demo||(trial&&synthetic))&&<><p>{format(a.message)}</p><button className="primary" onClick={()=>show(!showSample)}>{a.link}<ExternalLink size={18}/></button>{showSample&&<p className="note">예시 링크입니다. 실제 조회에서는 설정한 반별 주소가 새 창에서 열립니다.</p>}</>}{trial&&!synthetic&&!room.url&&<p className="note">이 반은 링크가 없어 실제 결과에 버튼이 표시되지 않습니다.</p>}
  {trial&&room.url&&!/^https:\/\//i.test(room.url)&&<p role="alert">https://로 시작하는 링크를 입력해 주세요.</p>}
  {room.url&&(!trial||/^https:\/\//i.test(room.url))&&<><p>{format(a.message)}</p><a className="primary" href={room.url} target="_blank" rel="noopener noreferrer">{format(room.label||a.link)}<ExternalLink size={19}/></a></>}<button className="again" onClick={()=>resultImage(c,fields.name,placement(room.name,room.number))}>결과 이미지 저장 ↓</button><button className="again" onClick={()=>{R(null);F({...fields,name:'',birth:''});E('')}}>형제·자매 조회</button><button className="again" onClick={trial?()=>practice(choice):home}><ArrowLeft size={16}/>{a.back}</button></section>
- :screen==='login'?<form onSubmit={e=>{e.preventDefault();login(e.currentTarget)}}>
+ :screen==='login'?<><form onSubmit={e=>{e.preventDefault();login(e.currentTarget)}}>
  {setup&&<label>학교명<div className="field"><input name="school" required maxLength={80} placeholder="학교 이름"/></div></label>}
  <label>{setup?'초기 설치 인증 코드':'관리자 비밀번호'}<div className="field"><LockKeyhole/><input type="password" autoComplete="current-password" required value={key} onChange={e=>K(e.target.value)}/></div></label>
  {setup&&<><p>명단 암호화 키는 자동으로 생성됩니다. 설치 인증 코드(ADMIN_PASSWORD)는 변경하지 말고 보관하세요. 로그인 비밀번호는 별도로 정하세요.</p>
  <label>새 관리자 비밀번호<div className="field"><input type="password" required name="newKey" autoComplete="new-password" minLength={12} maxLength={128} placeholder="설치 코드와 다른 12자 이상"/></div></label>
  <label>새 비밀번호 확인<div className="field"><input type="password" required name="confirm" autoComplete="new-password" minLength={12} maxLength={128}/></div></label></>}
- {alert}<button disabled={busy||!ready} className="primary">{setup?'설정 완료 및 로그인':'관리자 로그인'}</button></form>:
+ {alert}<button disabled={busy||!ready} className="primary">{setup?'설정 완료 및 로그인':'관리자 로그인'}</button></form>
+ {!setup&&ready&&<details className="recovery"><summary>명단 삭제 및 키 재생성</summary>
+ <form onSubmit={e=>{e.preventDefault();rotate(e.currentTarget)}}>
+ <p>현재 학생 명단, 모든 보관본과 조회 기록을 영구 삭제하고 새 암호화 키를 자동 생성합니다. 기존 키 없이 진행할 수 있습니다.</p>
+ <p>학교 설정, 반별 링크와 로그인 비밀번호는 유지됩니다. 복원이 필요하면 먼저 기존 키를 복구하거나 별도 백업을 확인하세요.</p>
+ <label>현재 관리자 비밀번호<div className="field"><input name="password" required type="password" autoComplete="current-password"/></div></label>
+ <label>확인 문구 · 명단 영구 삭제<div className="field"><input name="confirmation" required autoComplete="off" placeholder="명단 영구 삭제"/></div></label>
+ {alert}<button disabled={busy} className="primary">삭제 대상 확인</button>
+ </form></details>}</>:
  <form autoComplete="off" onSubmit={e=>{e.preventDefault()
  if(!fields.name.trim()){E('학생 성명을 입력하세요.');return}
  if(!normalize(fields.name,fields.birth,'',true)){E('생년월일을 6자리 또는 8자리로 확인하세요.');return}
