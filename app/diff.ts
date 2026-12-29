@@ -1,12 +1,12 @@
-import {normalize} from './common'
+import {normalize,contacts} from './common'
 export function compare(old:string[][],next:string[][]){
- const norm=(r:string[])=>[...JSON.parse(normalize(r[0],r[1],r[2],true)),r[3]] as string[]
+ const norm=(r:string[])=>[...JSON.parse(normalize(r[0],r[1],r[2],true)).slice(0,2),contacts(r).sort().join(' / '),r[3],r[6]||''] as string[]
  const a=old.map(norm),b=next.map(norm)
  const remaining=new Set(a.keys()),pending=new Set(b.keys())
  const result:{kind:string,before:string[],after:string[],review:boolean}[]=[]
  function match(i:number,j:number,review:boolean){
   remaining.delete(i);pending.delete(j)
-  result.push({before:a[i],after:b[j],review,kind:review?'확인 필요':a[i][3]===b[j][3]?'동일':'반 변경'})
+  result.push({before:a[i],after:b[j],review,kind:review?'확인 필요':a[i][3]!==b[j][3]?'반 변경':a[i][4]!==b[j][4]?'번호 변경':'동일'})
  }
  const key=(r:string[],omit=-1)=>JSON.stringify(r.slice(0,3).filter((_,k)=>k!==omit))
  const exact=new Map(a.map((r,i)=>[key(r),i]))
